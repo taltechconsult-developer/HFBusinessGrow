@@ -1,0 +1,6 @@
+{
+  "name": "AURA FURNITURE NG — Multi-Vendor Nigerian Marketplace",
+  "description": "Premium Nigerian furniture marketplace connecting verified craftsmen and furniture brands with buyers across Lagos, Abuja, and nationwide with Escrow protection, automated commissions, and vendor analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
