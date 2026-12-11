@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Armchair } from 'lucide-react';
-import { StudioFurnitureGraphic } from './StudioFurnitureGraphic';
 
 interface SafeImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   src?: string;
@@ -21,16 +20,6 @@ export const SafeImage: React.FC<SafeImageProps> = ({
     setHasError(!src);
   }, [src]);
 
-  if (src && src.startsWith('studio://')) {
-    return (
-      <StudioFurnitureGraphic
-        variant={src.replace('studio://', '')}
-        alt={alt}
-        className={className}
-      />
-    );
-  }
-
   if (hasError || !src) {
     return (
       <div
@@ -50,6 +39,8 @@ export const SafeImage: React.FC<SafeImageProps> = ({
     <img
       src={src}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setHasError(true)}
       className={className}

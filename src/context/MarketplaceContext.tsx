@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import {
   FurnitureProduct,
   Order,
   OrderItem,
   ProductCategory,
+  ProductReview,
   UserRole,
   VendorProfile,
   NigerianState,
@@ -75,11 +76,32 @@ interface MarketplaceContextType {
   isEscrowSimulatorOpen: boolean;
   openEscrowSimulator: () => void;
   closeEscrowSimulator: () => void;
+  isOrdersModalOpen: boolean;
+  openOrdersModal: () => void;
+  closeOrdersModal: () => void;
+  policyModalType: 'escrow' | 'refund' | null;
+  openPolicyModal: (type: 'escrow' | 'refund') => void;
+  closePolicyModal: () => void;
+  toasts: Array<{
+    id: string;
+    title: string;
+    message?: string;
+    variant: 'success' | 'info' | 'warning';
+    actionLabel?: string;
+    actionType?: 'cart' | 'orders' | 'wishlist';
+  }>;
+  dismissToast: (id: string) => void;
   addNotification: (
     title: string,
     message: string,
     type: NotificationItem['type'],
     channel?: NotificationItem['channel']
+  ) => void;
+  markNotificationAsRead: (id: string) => void;
+  markAllNotificationsAsRead: () => void;
+  addProductReview: (
+    productId: string,
+    review: Omit<ProductReview, 'id' | 'date' | 'verifiedPurchase'>
   ) => void;
   verifyVendorCac: (vendorId: string) => void;
   cartTotal: number;
@@ -128,15 +150,54 @@ interface MarketplaceContextType {
 
 const MarketplaceContext = createContext<MarketplaceContextType | undefined>(undefined);
 
+const PORTAL_SESSION_KEY = 'hfbg_ng_portal_session';
+const WISHLIST_STORAGE_KEY = 'hfbg_ng_wishlist';
+const ORDERS_STORAGE_KEY = 'hfbg_ng_orders';
+const READ_NOTIFS_STORAGE_KEY = 'hfbg_ng_read_notifs';
+
 export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [activeRole, setActiveRole] = useState<UserRole>('customer');
   const [products, setProducts] = useState<FurnitureProduct[]>(MOCK_PRODUCTS);
   const [vendors, setVendors] = useState<VendorProfile[]>(MOCK_VENDORS);
-  const [orders, setOrders] = useState<Order[]>(MOCK_ORDERS);
+  const [orders, setOrders] = useState<Order[]>(() => {
+    try {
+      const saved = localStorage.getItem(ORDERS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // fallback to mock orders
+    }
+    return MOCK_ORDERS;
+  });
   const [cart, setCart] = useState<OrderItem[]>([]);
-  const [wishlist, setWishlist] = useState<string[]>(['prod-101', 'prod-103']);
+  const [wishlist, setWishlist] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(WISHLIST_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.filter((id) => typeof id === 'string');
+      }
+    } catch {
+      // fallback to defaults
+    }
+    return ['prod-101', 'prod-103'];
+  });
   const [currentVendorId, setCurrentVendorId] = useState<string>('v1');
-  const [notifications, setNotifications] = useState<NotificationItem[]>(MOCK_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
+    try {
+      const savedRead = localStorage.getItem(READ_NOTIFS_STORAGE_KEY);
+      const readSet = new Set<string>(
+        savedRead ? (JSON.parse(savedRead) as string[]) : []
+      );
+      return MOCK_NOTIFICATIONS.map((n) =>
+        readSet.has(n.id) ? { ...n, read: true } : n
+      );
+    } catch {
+      return MOCK_NOTIFICATIONS;
+    }
+  });
 
   const [filterState, setFilterState] = useState<FilterState>({
     searchQuery: '',
@@ -152,20 +213,57 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalRole, setAuthModalRole] = useState<UserRole>('customer');
   const [isEscrowSimulatorOpen, setIsEscrowSimulatorOpen] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
-  const [portalSession, setPortalSession] = useState<PortalSession | null>(null);
+  const [isOrdersModalOpen, setIsOrdersModalOpen] = useState(false);
+  const [policyModalType, setPolicyModalType] = useState<'escrow' | 'refund' | null>(null);
+  const [toasts, setToasts] = useState<MarketplaceContextType['toasts']>([]);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [portalSession, setPortalSession] = useState<PortalSession | null>(() => {
+    try {
+      const saved = localStorage.getItem(PORTAL_SESSION_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as PortalSession;
+        if (parsed && parsed.token && (parsed.role === 'admin' || parsed.role === 'vendor')) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return null;
+  });
   const [authStatus, setAuthStatus] = useState<PortalAuthStatus>({
     adminConfigured: false,
     vendorConfigured: false,
     loading: true,
   });
   const [currentUser, setCurrentUser] = useState<any>({
-    id: 'cust-001',
-    name: 'Chinedu Okafor',
-    email: 'chinedu.o@example.com',
-    phone: '+234 803 000 2026',
+    id: 'cust-guest',
+    name: '',
+    email: '',
+    phone: '',
     role: 'customer',
   });
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const showToast = useCallback(
+    (
+      title: string,
+      message?: string,
+      variant: 'success' | 'info' | 'warning' = 'success',
+      actionLabel?: string,
+      actionType?: 'cart' | 'orders' | 'wishlist'
+    ) => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-2), { id, title, message, variant, actionLabel, actionType }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3600);
+    },
+    []
+  );
 
   const refreshAuthStatus = async () => {
     try {
@@ -191,7 +289,69 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   useEffect(() => {
     refreshAuthStatus();
+    // Revalidate saved portal session token with backend if present
+    if (portalSession?.token) {
+      fetch('/api/auth/session', {
+        headers: { Authorization: `Bearer ${portalSession.token}` },
+      })
+        .then((res) => {
+          if (res.status === 401) {
+            setPortalSession(null);
+            localStorage.removeItem(PORTAL_SESSION_KEY);
+            return null;
+          }
+          return res.ok ? res.json() : null;
+        })
+        .then((data) => {
+          if (data?.authenticated && data.user) {
+            setIsAuthenticated(true);
+            if (data.user.vendorId) {
+              setCurrentVendorId(data.user.vendorId);
+            }
+          }
+        })
+        .catch(() => {
+          // keep cached session if server temporarily unreachable
+        });
+    }
   }, []);
+
+  useEffect(() => {
+    try {
+      if (portalSession) {
+        localStorage.setItem(PORTAL_SESSION_KEY, JSON.stringify(portalSession));
+      } else {
+        localStorage.removeItem(PORTAL_SESSION_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }, [portalSession]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlist));
+    } catch {
+      // ignore
+    }
+  }, [wishlist]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
+    } catch {
+      // ignore
+    }
+  }, [orders]);
+
+  useEffect(() => {
+    try {
+      const readIds = notifications.filter((n) => n.read).map((n) => n.id);
+      localStorage.setItem(READ_NOTIFS_STORAGE_KEY, JSON.stringify(readIds));
+    } catch {
+      // ignore
+    }
+  }, [notifications]);
 
   const setActiveRoleGuarded = (role: UserRole) => {
     if ((role === 'admin' || role === 'vendor') && portalSession?.role !== role) {
@@ -373,7 +533,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
     channel: NotificationItem['channel'] = 'whatsapp'
   ) => {
     const newNotif: NotificationItem = {
-      id: `notif-${Date.now()}`,
+      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title,
       message,
       time: 'Just now',
@@ -382,6 +542,18 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
       channel,
     };
     setNotifications((prev) => [newNotif, ...prev]);
+  };
+
+  const markNotificationAsRead = (id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id && !n.read ? { ...n, read: true } : n))
+    );
+  };
+
+  const markAllNotificationsAsRead = () => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.read ? n : { ...n, read: true }))
+    );
   };
 
   const addToCart = (product: FurnitureProduct, color?: string, quantity = 1) => {
@@ -418,6 +590,13 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
       `${product.name} (${selectedColor}) was added to your HFBG showroom cart.`,
       'order',
       'in_app'
+    );
+    showToast(
+      'Added to Escrow Cart',
+      `${product.name} (${selectedColor})`,
+      'success',
+      'View Cart',
+      'cart'
     );
   };
 
@@ -458,10 +637,17 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [cart]);
 
   const toggleWishlist = (productId: string) => {
+    const exists = wishlist.includes(productId);
     setWishlist((prev) =>
-      prev.includes(productId)
-        ? prev.filter((id) => id !== productId)
-        : [...prev, productId]
+      exists ? prev.filter((id) => id !== productId) : [...prev, productId]
+    );
+    const prod = products.find((p) => p.id === productId);
+    showToast(
+      exists ? 'Removed from Wishlist' : 'Saved to Wishlist',
+      prod?.name,
+      'info',
+      exists ? undefined : 'View Wishlist',
+      exists ? undefined : 'wishlist'
     );
   };
 
@@ -483,16 +669,47 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
       'verification',
       'in_app'
     );
+    showToast('Product Published', newProduct.name, 'success');
   };
 
   const updateProduct = (id: string, updated: Partial<FurnitureProduct>) => {
     setProducts((prev) =>
       prev.map((item) => (item.id === id ? { ...item, ...updated } : item))
     );
+    showToast('Listing Updated', updated.name || 'Product details saved.', 'success');
   };
 
   const deleteProduct = (id: string) => {
     setProducts((prev) => prev.filter((item) => item.id !== id));
+    showToast('Product Removed', 'Listing deleted from your workshop catalog.', 'info');
+  };
+
+  const addProductReview = (
+    productId: string,
+    review: Omit<ProductReview, 'id' | 'date' | 'verifiedPurchase'>
+  ) => {
+    const newReview: ProductReview = {
+      ...review,
+      id: `rev-${Date.now()}`,
+      date: new Date().toISOString().split('T')[0],
+      verifiedPurchase: true,
+    };
+    setProducts((prev) =>
+      prev.map((p) => {
+        if (p.id !== productId) return p;
+        const nextReviews = [newReview, ...(p.reviews || [])];
+        const nextCount = (p.reviewCount || 0) + 1;
+        const avg =
+          ((p.ratings || 5) * (p.reviewCount || 0) + newReview.rating) / nextCount;
+        return {
+          ...p,
+          reviews: nextReviews,
+          reviewCount: nextCount,
+          ratings: Math.round(avg * 10) / 10,
+        };
+      })
+    );
+    showToast('Review Submitted', 'Thank you for sharing verified buyer feedback.', 'success');
   };
 
   // Vendor Actions
@@ -632,10 +849,10 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const newOrder: Order = {
       id: `ord-${Math.floor(1000 + Math.random() * 9000)}`,
       orderNumber: `HFBG-NG-${Math.floor(1000 + Math.random() * 9000)}`,
-      customerId: currentUser?.id || 'cust-1',
-      customerName: customerInfo?.name || currentUser?.name || 'Chinedu Okafor',
-      customerEmail: customerInfo?.email || currentUser?.email || 'chinedu.o@example.com',
-      customerPhone: customerInfo?.phone || currentUser?.phone || '0803 000 2026',
+      customerId: currentUser?.id || 'cust-guest',
+      customerName: customerInfo?.name || currentUser?.name || 'Valued HFBG Buyer',
+      customerEmail: customerInfo?.email || currentUser?.email || 'support@hfbg.ng',
+      customerPhone: customerInfo?.phone || currentUser?.phone || '09036391350',
       deliveryAddress: safeAddress,
       shippingAddress: safeAddress,
       destinationState: safeAddress.state,
@@ -681,6 +898,13 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
       `Your order #${newOrder.orderNumber} is locked in HFBG Escrow until delivery confirmation in ${safeAddress.state}.`,
       'escrow',
       'whatsapp'
+    );
+    showToast(
+      'Order Placed in Escrow',
+      `Order ${newOrder.orderNumber} (${formatNaira(totalAmount)})`,
+      'success',
+      'Track Order',
+      'orders'
     );
 
     try {
@@ -808,6 +1032,11 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
       'escrow',
       'email'
     );
+    showToast(
+      'Delivery Confirmed & Escrow Released',
+      `${targetOrder.orderNumber} completed cleanly.`,
+      'success'
+    );
 
     try {
       confetti({
@@ -838,6 +1067,11 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
       'escrow',
       'email'
     );
+    showToast(
+      'Escrow Dispute Submitted',
+      'Funds remain frozen pending HFBG Admin review.',
+      'warning'
+    );
   };
 
   const openAuthModal = (role: UserRole = 'customer') => {
@@ -852,6 +1086,10 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const openEscrowSimulator = () => setIsEscrowSimulatorOpen(true);
   const closeEscrowSimulator = () => setIsEscrowSimulatorOpen(false);
+  const openOrdersModal = () => setIsOrdersModalOpen(true);
+  const closeOrdersModal = () => setIsOrdersModalOpen(false);
+  const openPolicyModal = (type: 'escrow' | 'refund') => setPolicyModalType(type);
+  const closePolicyModal = () => setPolicyModalType(null);
 
   // Filtering Products
   const filteredProducts = useMemo(() => {
@@ -979,7 +1217,18 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
         isEscrowSimulatorOpen,
         openEscrowSimulator,
         closeEscrowSimulator,
+        isOrdersModalOpen,
+        openOrdersModal,
+        closeOrdersModal,
+        policyModalType,
+        openPolicyModal,
+        closePolicyModal,
+        toasts,
+        dismissToast,
         addNotification,
+        markNotificationAsRead,
+        markAllNotificationsAsRead,
+        addProductReview,
       }}
     >
       {children}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useMarketplace } from '../../context/MarketplaceContext';
 import { SafeImage } from '../common/SafeImage';
 import {
@@ -7,6 +7,9 @@ import {
   Trash2,
   CheckCircle2,
   LogOut,
+  Pencil,
+  Upload,
+  X,
 } from 'lucide-react';
 import {
   ProductCategory,
@@ -16,6 +19,7 @@ import {
 import {
   PRODUCT_CATEGORIES,
   NIGERIAN_STATES,
+  HFBG_HERO_IMAGE,
 } from '../../data/mockData';
 
 export const VendorDashboard: React.FC = () => {
@@ -24,6 +28,7 @@ export const VendorDashboard: React.FC = () => {
     vendors,
     orders,
     addProduct,
+    updateProduct,
     deleteProduct,
     formatNaira,
     subscriptionPlans,
@@ -43,11 +48,94 @@ export const VendorDashboard: React.FC = () => {
   const [discountPrice, setDiscountPrice] = useState('');
   const [originState, setOriginState] = useState<NigerianState>('Lagos');
   const [description, setDescription] = useState('');
-  const [imageUrl, setImageUrl] = useState('studio://custom-piece');
+  const [imageUrl, setImageUrl] = useState(HFBG_HERO_IMAGE);
   const [woodType, setWoodType] = useState('Solid Mahogany & Teak');
   const [upholstery] = useState('Luxury Velvet');
   const [colourInput, setColourInput] = useState('Royal Blue, Emerald Green, Warm Sand');
   const [successMsg, setSuccessMsg] = useState('');
+  const [uploadError, setUploadError] = useState('');
+
+  // Edit Listing Modal State
+  const [editingProduct, setEditingProduct] = useState<FurnitureProduct | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPrice, setEditPrice] = useState('');
+  const [editDiscountPrice, setEditDiscountPrice] = useState('');
+  const [editStockStatus, setEditStockStatus] = useState<'in_stock' | 'made_to_order' | 'out_of_stock'>('in_stock');
+  const [editDescription, setEditDescription] = useState('');
+  const [editImageUrl, setEditImageUrl] = useState('');
+  const [editError, setEditError] = useState('');
+
+  useEffect(() => {
+    if (!editingProduct) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditingProduct(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [editingProduct]);
+
+  const handleImageFileSelect = (
+    file: File | undefined,
+    onLoaded: (dataUrl: string) => void,
+    onError: (msg: string) => void
+  ) => {
+    if (!file) return;
+    onError('');
+    if (!file.type.startsWith('image/')) {
+      onError('Please choose a valid JPG, PNG, or WebP image file.');
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      onError('Image must be 4MB or smaller.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onLoaded(reader.result);
+      }
+    };
+    reader.onerror = () => onError('Unable to read the selected image file.');
+    reader.readAsDataURL(file);
+  };
+
+  const openEditModal = (prod: FurnitureProduct) => {
+    setEditingProduct(prod);
+    setEditName(prod.name);
+    setEditPrice(String(prod.price));
+    setEditDiscountPrice(prod.discountPrice ? String(prod.discountPrice) : '');
+    setEditStockStatus(prod.stockStatus);
+    setEditDescription(prod.description);
+    setEditImageUrl(prod.images[0] || HFBG_HERO_IMAGE);
+    setEditError('');
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProduct) return;
+    const parsedPrice = parseInt(editPrice, 10);
+    const parsedDiscount = editDiscountPrice ? parseInt(editDiscountPrice, 10) : undefined;
+    if (!editName.trim() || !parsedPrice || parsedPrice <= 0) {
+      setEditError('Please enter a valid product title and price.');
+      return;
+    }
+    if (parsedDiscount !== undefined && parsedDiscount >= parsedPrice) {
+      setEditError('Promo price must be lower than the standard price.');
+      return;
+    }
+    updateProduct(editingProduct.id, {
+      name: editName.trim(),
+      price: parsedPrice,
+      discountPrice: parsedDiscount,
+      stockStatus: editStockStatus,
+      description: editDescription.trim() || editingProduct.description,
+      images: [
+        editImageUrl.trim() || editingProduct.images[0] || HFBG_HERO_IMAGE,
+        ...editingProduct.images.slice(1),
+      ],
+    });
+    setEditingProduct(null);
+  };
 
   const vendorProducts = products.filter((p) => p.vendorId === (currentVendorId || 'v1'));
   const myVendor = vendors.find((v) => v.id === (currentVendorId || 'v1')) || vendors[0];
@@ -89,7 +177,7 @@ export const VendorDashboard: React.FC = () => {
       vendorId: myVendor.id,
       vendorName: myVendor.businessName,
       vendorCacVerified: isCacVerified,
-      images: [imageUrl || 'studio://custom-piece'],
+      images: [imageUrl || HFBG_HERO_IMAGE],
       specifications: {
         woodType,
         upholsteryMaterial: upholstery,
@@ -227,7 +315,7 @@ export const VendorDashboard: React.FC = () => {
                   Released Payouts
                 </p>
                 <p className="text-2xl sm:text-3xl font-black text-emerald-800 mt-2 tabular-nums">
-                  {formatNaira(totalReleasedPayout || 2450000)}
+                  {formatNaira(totalReleasedPayout)}
                 </p>
                 <p className="text-[11px] text-[#666] mt-1">
                   Commission already deducted
@@ -239,7 +327,7 @@ export const VendorDashboard: React.FC = () => {
                   Locked in CBN Escrow
                 </p>
                 <p className="text-2xl sm:text-3xl font-black text-amber-600 mt-2 tabular-nums">
-                  {formatNaira(totalLockedInEscrow || 807500)}
+                  {formatNaira(totalLockedInEscrow)}
                 </p>
                 <p className="text-[11px] text-[#666] mt-1">
                   Releases automatically on delivery confirmation
@@ -381,18 +469,40 @@ export const VendorDashboard: React.FC = () => {
                     </p>
                   </div>
 
-                  <div className="pt-4 mt-4 border-t border-[#EAE8E4] flex items-center justify-between">
-                    <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-full">
-                      {prod.stockStatus === 'in_stock' ? 'In Stock' : 'Made to Order'}
-                    </span>
-                    <button
-                      onClick={() => deleteProduct(prod.id)}
-                      className="w-11 h-11 rounded-xl text-stone-500 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors cursor-pointer"
-                      title="Delete Product"
-                      aria-label="Delete Product"
+                  <div className="pt-4 mt-4 border-t border-[#EAE8E4] flex items-center justify-between gap-2">
+                    <span
+                      className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
+                        prod.stockStatus === 'out_of_stock'
+                          ? 'bg-red-100 text-red-700'
+                          : prod.stockStatus === 'made_to_order'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-emerald-100 text-emerald-800'
+                      }`}
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      {prod.stockStatus === 'in_stock'
+                        ? 'In Stock'
+                        : prod.stockStatus === 'made_to_order'
+                        ? 'Made to Order'
+                        : 'Out of Stock'}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => openEditModal(prod)}
+                        className="w-11 h-11 rounded-xl text-stone-600 hover:text-[#2D2926] hover:bg-[#F0EEEB] flex items-center justify-center transition-colors cursor-pointer"
+                        title="Edit Listing"
+                        aria-label="Edit Listing"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => deleteProduct(prod.id)}
+                        className="w-11 h-11 rounded-xl text-stone-500 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors cursor-pointer"
+                        title="Delete Product"
+                        aria-label="Delete Product"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -512,17 +622,52 @@ export const VendorDashboard: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#2D2926] mb-1">
-                  Product Image URL *
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-[#2D2926]">
+                  Product Photo (Upload File or Paste URL) *
                 </label>
-                <input
-                  type="text"
-                  required
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  className="w-full px-4 min-h-[44px] rounded-xl bg-[#F0EEEB] border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926]"
-                />
+                <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+                  <div className="w-16 h-16 rounded-xl overflow-hidden bg-[#F0EEEB] border border-[#EAE8E4] shrink-0">
+                    <SafeImage
+                      src={imageUrl}
+                      alt="Product preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="flex-1 flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={imageUrl}
+                      onChange={(e) => {
+                        setImageUrl(e.target.value);
+                        setUploadError('');
+                      }}
+                      placeholder="https://... or upload from device"
+                      className="flex-1 px-4 min-h-[44px] rounded-xl bg-[#F0EEEB] border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926]"
+                    />
+                    <label className="px-4 min-h-[44px] rounded-xl bg-[#2D2926] hover:bg-[#1A1A1A] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors">
+                      <Upload className="w-4 h-4" />
+                      <span>Upload Photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={(e) => {
+                          handleImageFileSelect(
+                            e.target.files?.[0],
+                            setImageUrl,
+                            setUploadError
+                          );
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+                {uploadError && (
+                  <p className="text-[11px] font-semibold text-red-600">{uploadError}</p>
+                )}
               </div>
 
               <div>
@@ -642,6 +787,171 @@ export const VendorDashboard: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Edit Listing Modal */}
+      {editingProduct && (
+        <div
+          onClick={() => setEditingProduct(null)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-listing-title"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#FDFCFB] w-full max-w-xl rounded-t-3xl sm:rounded-3xl border border-[#EAE8E4] shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+          >
+            <div className="flex items-center justify-between px-5 py-4 bg-white border-b border-[#EAE8E4] shrink-0">
+              <h3 id="edit-listing-title" className="font-serif font-bold text-lg text-[#2D2926]">
+                Edit Furniture Listing
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingProduct(null)}
+                aria-label="Close edit listing modal"
+                className="w-11 h-11 rounded-full hover:bg-stone-100 text-[#2D2926] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="overflow-y-auto p-5 space-y-4">
+              {editError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                  {editError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-[#2D2926] mb-1">
+                  Product Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full px-4 min-h-[44px] rounded-xl bg-[#F0EEEB] border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-[#2D2926] mb-1">
+                    Price (₦) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={editPrice}
+                    onChange={(e) => setEditPrice(e.target.value)}
+                    className="w-full px-4 min-h-[44px] rounded-xl bg-[#F0EEEB] border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926] tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#2D2926] mb-1">
+                    Promo Price (₦)
+                  </label>
+                  <input
+                    type="number"
+                    value={editDiscountPrice}
+                    onChange={(e) => setEditDiscountPrice(e.target.value)}
+                    placeholder="Optional"
+                    className="w-full px-4 min-h-[44px] rounded-xl bg-[#F0EEEB] border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926] tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#2D2926] mb-1">
+                    Stock Status
+                  </label>
+                  <select
+                    value={editStockStatus}
+                    onChange={(e) =>
+                      setEditStockStatus(
+                        e.target.value as 'in_stock' | 'made_to_order' | 'out_of_stock'
+                      )
+                    }
+                    className="w-full px-3 min-h-[44px] rounded-xl bg-[#F0EEEB] border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926]"
+                  >
+                    <option value="in_stock">In Stock</option>
+                    <option value="made_to_order">Made to Order</option>
+                    <option value="out_of_stock">Out of Stock</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-[#2D2926]">
+                  Primary Photo (Upload or URL)
+                </label>
+                <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+                  <div className="w-16 h-16 rounded-xl overflow-hidden bg-[#F0EEEB] border border-[#EAE8E4] shrink-0">
+                    <SafeImage
+                      src={editImageUrl}
+                      alt={editName || 'Listing photo'}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="flex-1 flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={editImageUrl}
+                      onChange={(e) => setEditImageUrl(e.target.value)}
+                      className="flex-1 px-4 min-h-[44px] rounded-xl bg-[#F0EEEB] border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926]"
+                    />
+                    <label className="px-4 min-h-[44px] rounded-xl bg-[#F0EEEB] hover:bg-[#EAE8E4] text-[#2D2926] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 border border-[#EAE8E4]">
+                      <Upload className="w-4 h-4" />
+                      <span>Upload</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={(e) => {
+                          handleImageFileSelect(
+                            e.target.files?.[0],
+                            setEditImageUrl,
+                            setEditError
+                          );
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#2D2926] mb-1">
+                  Description *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl bg-[#F0EEEB] border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926]"
+                />
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  className="px-5 min-h-[44px] rounded-xl bg-[#F0EEEB] text-[#2D2926] text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 min-h-[44px] rounded-xl bg-[#2D2926] hover:bg-[#1A1A1A] text-white text-xs font-bold cursor-pointer"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

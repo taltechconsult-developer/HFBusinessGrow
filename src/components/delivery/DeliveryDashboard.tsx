@@ -167,10 +167,10 @@ export const DeliveryDashboard: React.FC = () => {
                       >
                         <span>
                           {isInspection
-                            ? 'Simulate Customer Confirmation & Payout →'
+                            ? 'Confirm Delivery & Release Escrow'
                             : isInTransit
-                            ? 'Mark Delivered at Destination State →'
-                            : 'Dispatch Waybill Across Nigeria →'}
+                            ? 'Mark Delivered at Destination State'
+                            : 'Dispatch Waybill Across Nigeria'}
                         </span>
                         <ArrowRight className="w-4 h-4 text-[#C4A484] shrink-0" />
                       </button>

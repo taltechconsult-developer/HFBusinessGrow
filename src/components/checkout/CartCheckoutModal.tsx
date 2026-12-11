@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useMarketplace } from '../../context/MarketplaceContext';
 import { SafeImage } from '../common/SafeImage';
 import {
@@ -38,9 +39,10 @@ export const CartCheckoutModal: React.FC<CartCheckoutModalProps> = ({
 
   const [step, setStep] = useState<'cart' | 'shipping' | 'payment' | 'success'>('cart');
   const [selectedState, setSelectedState] = useState<NigerianState>('Lagos');
-  const [address, setAddress] = useState('14 Admiralty Way, Lekki Phase 1, Lagos');
-  const [phone, setPhone] = useState('0803 000 2026');
-  const [fullName, setFullName] = useState('Chinedu Okafor');
+  const [address, setAddress] = useState('');
+  const [phone, setPhone] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [shippingError, setShippingError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'paystack' | 'flutterwave' | 'bank_transfer'>(
     'paystack'
   );
@@ -55,13 +57,21 @@ export const CartCheckoutModal: React.FC<CartCheckoutModalProps> = ({
   }, [isOpen, cart.length, step]);
 
   const handleClose = () => {
+    setShippingError('');
     if (step === 'success') {
       setStep('cart');
     }
     onClose();
   };
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, step]);
 
   const deliveryFee = calculateDeliveryFee(selectedState);
   const subtotal = cartTotal;
@@ -93,8 +103,29 @@ export const CartCheckoutModal: React.FC<CartCheckoutModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto">
-      <div className="bg-[#FDFCFB] w-full max-w-3xl rounded-t-3xl sm:rounded-3xl border border-[#EAE8E4] shadow-2xl overflow-hidden sm:my-8 max-h-[94vh] sm:max-h-[90vh] flex flex-col">
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="cart-checkout-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          onClick={handleClose}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="HFBG Escrow Cart and Checkout"
+            key="cart-checkout-panel"
+            initial={{ opacity: 0, y: 20, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.98 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#FDFCFB] w-full max-w-3xl rounded-t-3xl sm:rounded-3xl border border-[#EAE8E4] shadow-2xl overflow-hidden sm:my-8 max-h-[94vh] sm:max-h-[90vh] flex flex-col"
+          >
         {/* Modal Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-white border-b border-[#EAE8E4] shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -232,26 +263,41 @@ export const CartCheckoutModal: React.FC<CartCheckoutModalProps> = ({
           {/* STEP 2: SHIPPING ADDRESS & NIGERIAN STATE SELECTION */}
           {step === 'shipping' && (
             <div className="space-y-5">
+              {shippingError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-bold">
+                  {shippingError}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-[#2D2926] mb-1">
-                    Full Name
+                    Full Name *
                   </label>
                   <input
                     type="text"
+                    required
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => {
+                      setShippingError('');
+                      setFullName(e.target.value);
+                    }}
+                    placeholder="Enter recipient full name"
                     className="w-full px-4 min-h-[44px] rounded-xl bg-white border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926] focus:outline-none focus:border-[#C4A484]"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-[#2D2926] mb-1">
-                    Nigerian Phone Number (WhatsApp Enabled)
+                    Nigerian Phone Number (WhatsApp Enabled) *
                   </label>
                   <input
                     type="tel"
+                    required
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => {
+                      setShippingError('');
+                      setPhone(e.target.value);
+                    }}
+                    placeholder="e.g. 0803 123 4567"
                     className="w-full px-4 min-h-[44px] rounded-xl bg-white border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926] focus:outline-none focus:border-[#C4A484]"
                   />
                 </div>
@@ -276,12 +322,16 @@ export const CartCheckoutModal: React.FC<CartCheckoutModalProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-[#2D2926] mb-1">
-                  Detailed Street / Landmark Address
+                  Detailed Street / Landmark Address *
                 </label>
                 <input
                   type="text"
+                  required
                   value={address}
-                  onChange={(e) => setAddress(e.target.value)}
+                  onChange={(e) => {
+                    setShippingError('');
+                    setAddress(e.target.value);
+                  }}
                   placeholder="e.g. 14 Admiralty Way, Lekki Phase 1, Lagos"
                   className="w-full px-4 min-h-[44px] rounded-xl bg-white border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926] focus:outline-none focus:border-[#C4A484]"
                 />
@@ -306,7 +356,20 @@ export const CartCheckoutModal: React.FC<CartCheckoutModalProps> = ({
                   Back to Cart
                 </button>
                 <button
-                  onClick={() => setStep('payment')}
+                  onClick={() => {
+                    if (
+                      fullName.trim().length < 2 ||
+                      phone.replace(/\D/g, '').length < 10 ||
+                      address.trim().length < 6
+                    ) {
+                      setShippingError(
+                        'Please enter your full name, a valid 11-digit Nigerian phone number, and delivery street address.'
+                      );
+                      return;
+                    }
+                    setShippingError('');
+                    setStep('payment');
+                  }}
                   className="flex-1 bg-[#2D2926] hover:bg-[#1A1A1A] text-white min-h-[48px] px-5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
                 >
                   <span>Continue to Secure Payment</span>
@@ -469,7 +532,7 @@ export const CartCheckoutModal: React.FC<CartCheckoutModalProps> = ({
                   }}
                   className="px-6 min-h-[44px] rounded-2xl bg-[#9A7A58] hover:bg-[#866849] text-white font-bold text-xs shadow-md transition-colors cursor-pointer"
                 >
-                  Test This Order in Escrow Simulator
+                  View Escrow &amp; Order Progress
                 </button>
                 <button
                   onClick={handleClose}
@@ -481,7 +544,9 @@ export const CartCheckoutModal: React.FC<CartCheckoutModalProps> = ({
             </div>
           )}
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

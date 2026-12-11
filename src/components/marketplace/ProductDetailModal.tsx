@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useMarketplace } from '../../context/MarketplaceContext';
 import { SafeImage } from '../common/SafeImage';
 import {
@@ -10,6 +11,8 @@ import {
   MessageCircle,
   Heart,
   Award,
+  ZoomIn,
+  CheckCircle2,
 } from 'lucide-react';
 
 interface ProductDetailModalProps {
@@ -23,36 +26,88 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onClose,
   onOpenEscrowSimulator,
 }) => {
-  const { products, addToCart, formatNaira, toggleWishlist, isInWishlist } =
-    useMarketplace();
+  const {
+    products,
+    addToCart,
+    formatNaira,
+    toggleWishlist,
+    isInWishlist,
+    addProductReview,
+  } = useMarketplace();
 
   const product = products.find((p) => p.id === productId);
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [selectedColour, setSelectedColour] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
+  const [isZoomOpen, setIsZoomOpen] = useState(false);
+  const [isReviewFormOpen, setIsReviewFormOpen] = useState(false);
+  const [reviewerName, setReviewerName] = useState('');
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
 
   useEffect(() => {
     setSelectedImageIdx(0);
     setSelectedColour('');
     setQuantity(1);
+    setIsZoomOpen(false);
+    setIsReviewFormOpen(false);
+    setReviewerName('');
+    setReviewComment('');
+    setReviewRating(5);
   }, [productId]);
 
-  if (!product) return null;
+  useEffect(() => {
+    if (!product) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isZoomOpen) {
+          setIsZoomOpen(false);
+        } else {
+          onClose();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [product, isZoomOpen, onClose]);
 
-  const currentColour = selectedColour || product.colours[0] || 'Default';
-  const displayPrice = product.discountPrice || product.price;
-  const isWishlisted = isInWishlist(product.id);
+  const currentColour = product ? selectedColour || product.colours[0] || 'Default' : 'Default';
+  const displayPrice = product ? product.discountPrice || product.price : 0;
+  const isWishlisted = product ? isInWishlist(product.id) : false;
 
-  const whatsappText = encodeURIComponent(
-    `Hello ${product.vendorName}, I am interested in your "${product.name}" (${formatNaira(
-      displayPrice
-    )}) listed on HFBG Furniture NG. Is it available for delivery to my location?`
-  );
+  const whatsappText = product
+    ? encodeURIComponent(
+        `Hello ${product.vendorName}, I am interested in your "${product.name}" (${formatNaira(
+          displayPrice
+        )}) listed on HFBG Furniture NG. Is it available for delivery to my location?`
+      )
+    : '';
   const whatsappUrl = `https://wa.me/2349036391350?text=${whatsappText}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto">
-      <div className="bg-[#FDFCFB] w-full max-w-5xl rounded-t-3xl sm:rounded-3xl border border-[#EAE8E4] shadow-2xl overflow-hidden sm:my-8 max-h-[94vh] sm:max-h-[90vh] flex flex-col">
+    <AnimatePresence>
+      {product && (
+        <motion.div
+          key="product-detail-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={product.name}
+            key={product.id}
+            initial={{ opacity: 0, y: 20, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.98 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#FDFCFB] w-full max-w-5xl rounded-t-3xl sm:rounded-3xl border border-[#EAE8E4] shadow-2xl overflow-hidden sm:my-8 max-h-[94vh] sm:max-h-[90vh] flex flex-col"
+          >
         {/* Modal Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-white border-b border-[#EAE8E4] shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -89,13 +144,34 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
             {/* Left Col: Photo Gallery (Span 7) */}
             <div className="lg:col-span-7 space-y-4">
-              <div className="aspect-4/3 rounded-2xl sm:rounded-3xl overflow-hidden bg-[#F0EEEB] border border-[#EAE8E4] relative">
-                <SafeImage
-                  src={product.images[selectedImageIdx] || product.images[0]}
-                  alt={product.name}
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 bg-stone-900/85 backdrop-blur-xs text-white text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5">
+              <div className="aspect-4/3 rounded-2xl sm:rounded-3xl overflow-hidden bg-[#F0EEEB] border border-[#EAE8E4] relative group">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={product.images[selectedImageIdx] || product.images[0]}
+                    initial={{ opacity: 0.6 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0.6 }}
+                    transition={{ duration: 0.18 }}
+                    onClick={() => setIsZoomOpen(true)}
+                    className="w-full h-full cursor-zoom-in"
+                  >
+                    <SafeImage
+                      src={product.images[selectedImageIdx] || product.images[0]}
+                      alt={product.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </motion.div>
+                </AnimatePresence>
+                <button
+                  type="button"
+                  onClick={() => setIsZoomOpen(true)}
+                  className="absolute top-3 right-3 px-3 py-1.5 rounded-full bg-stone-900/80 hover:bg-stone-900 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-xs cursor-pointer"
+                  aria-label="Zoom furniture photograph"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                  <span>Zoom</span>
+                </button>
+                <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 bg-stone-900/85 backdrop-blur-xs text-white text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 pointer-events-none">
                   <MapPin className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>
                     Workshop Origin: {product.specifications.originState} State
@@ -149,6 +225,113 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* Verified Customer Reviews */}
+              <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#EAE8E4] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-serif font-bold text-[#2D2926]">
+                      Verified Buyer Reviews ({product.reviews?.length || 0})
+                    </h4>
+                    <p className="text-[11px] text-[#666] tabular-nums">
+                      Average rating {product.ratings} ★ across {product.reviewCount} showroom orders
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsReviewFormOpen((prev) => !prev)}
+                    className="text-xs font-bold text-[#9A7A58] hover:text-[#2D2926] underline underline-offset-2 cursor-pointer"
+                  >
+                    {isReviewFormOpen ? 'Cancel' : 'Write a Review'}
+                  </button>
+                </div>
+
+                {isReviewFormOpen && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!reviewerName.trim() || !reviewComment.trim()) return;
+                      addProductReview(product.id, {
+                        customerId: `cust-${Date.now()}`,
+                        customerName: reviewerName.trim(),
+                        customerState: product.specifications.originState,
+                        rating: reviewRating,
+                        comment: reviewComment.trim(),
+                      });
+                      setReviewerName('');
+                      setReviewComment('');
+                      setIsReviewFormOpen(false);
+                    }}
+                    className="p-3.5 rounded-xl bg-[#F9F8F6] border border-[#EAE8E4] space-y-2.5"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={reviewerName}
+                        onChange={(e) => setReviewerName(e.target.value)}
+                        placeholder="Your name (e.g. Amina Bello)"
+                        className="px-3 min-h-[40px] rounded-lg bg-white border border-[#EAE8E4] text-xs text-[#2D2926]"
+                      />
+                      <select
+                        value={reviewRating}
+                        onChange={(e) => setReviewRating(Number(e.target.value))}
+                        aria-label="Star rating"
+                        className="px-3 min-h-[40px] rounded-lg bg-white border border-[#EAE8E4] text-xs font-bold text-[#2D2926]"
+                      >
+                        <option value={5}>5 Stars — Exceptional</option>
+                        <option value={4}>4 Stars — Very Good</option>
+                        <option value={3}>3 Stars — Good</option>
+                      </select>
+                    </div>
+                    <textarea
+                      rows={2}
+                      required
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                      placeholder="Share feedback on wood craftsmanship, finish, and delivery..."
+                      className="w-full px-3 py-2 rounded-lg bg-white border border-[#EAE8E4] text-xs text-[#2D2926]"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 min-h-[38px] rounded-lg bg-[#2D2926] text-white text-xs font-bold cursor-pointer"
+                    >
+                      Submit Review
+                    </button>
+                  </form>
+                )}
+
+                {product.reviews && product.reviews.length > 0 ? (
+                  <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
+                    {product.reviews.map((rev) => (
+                      <div
+                        key={rev.id}
+                        className="p-3 rounded-xl bg-[#FDFCFB] border border-[#EAE8E4] text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#2D2926] flex items-center gap-1.5">
+                            <span>{rev.customerName}</span>
+                            {rev.verifiedPurchase && (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            )}
+                          </span>
+                          <span className="text-amber-600 font-bold tabular-nums">
+                            {rev.rating}.0 ★
+                          </span>
+                        </div>
+                        <p className="text-[#555] leading-relaxed">{rev.comment}</p>
+                        <p className="text-[10px] text-[#888]">
+                          {rev.customerState} State · {rev.date}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#666]">
+                    Verified craftsmanship backed by {product.reviewCount} showroom deliveries across Nigeria. Be the first to add a written review above.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -297,16 +480,18 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     </button>
                   </div>
 
-                  <button
+                  <motion.button
+                    whileTap={{ scale: 0.97 }}
+                    transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
                     onClick={() => {
                       addToCart(product, currentColour, quantity);
                       onClose();
                     }}
-                    className="flex-1 bg-[#2D2926] hover:bg-[#1A1A1A] text-white min-h-[48px] px-6 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
+                    className="flex-1 bg-[#2D2926] hover:bg-[#1A1A1A] text-white min-h-[48px] px-6 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-colors cursor-pointer"
                   >
                     <ShoppingCart className="w-4 h-4 text-[#C4A484]" />
                     <span>Add to Escrow Cart</span>
-                  </button>
+                  </motion.button>
                 </div>
 
                 <a
@@ -369,7 +554,37 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             <span>Chat on WhatsApp</span>
           </a>
         </div>
-      </div>
-    </div>
+          </motion.div>
+
+          {/* Lightbox Zoom Overlay */}
+          {isZoomOpen && (
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsZoomOpen(false);
+              }}
+              className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4 cursor-zoom-out"
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsZoomOpen(false);
+                }}
+                className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+                aria-label="Close zoomed image"
+              >
+                <X className="w-6 h-6" />
+              </button>
+              <SafeImage
+                src={product.images[selectedImageIdx] || product.images[0]}
+                alt={product.name}
+                className="max-w-full max-h-[88vh] rounded-2xl object-contain shadow-2xl"
+              />
+            </div>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

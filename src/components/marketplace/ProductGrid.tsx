@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { useMarketplace } from '../../context/MarketplaceContext';
 import { SafeImage } from '../common/SafeImage';
 import {
@@ -83,6 +84,26 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
             </label>
 
             <select
+              value={`${filterState.minPrice}-${filterState.maxPrice}`}
+              onChange={(e) => {
+                const [min, max] = e.target.value.split('-').map(Number);
+                setFilterState((prev) => ({
+                  ...prev,
+                  minPrice: min,
+                  maxPrice: max,
+                }));
+              }}
+              aria-label="Filter by budget"
+              className="px-3.5 min-h-[44px] rounded-xl bg-white border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926] focus:outline-none focus:border-[#C4A484] shadow-xs"
+            >
+              <option value="0-3000000">All Budgets (₦)</option>
+              <option value="0-300000">Under ₦300,000</option>
+              <option value="300000-800000">₦300,000 – ₦800,000</option>
+              <option value="800000-1500000">₦800,000 – ₦1,500,000</option>
+              <option value="1500000-10000000">Luxury ₦1,500,000+</option>
+            </select>
+
+            <select
               value={filterState.sortBy}
               onChange={(e) =>
                 setFilterState((prev) => ({
@@ -90,6 +111,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                   sortBy: e.target.value as typeof prev.sortBy,
                 }))
               }
+              aria-label="Sort furniture listings"
               className="px-3.5 min-h-[44px] rounded-xl bg-white border border-[#EAE8E4] text-base sm:text-xs font-bold text-[#2D2926] focus:outline-none focus:border-[#C4A484] shadow-xs"
             >
               <option value="featured">Featured First</option>
@@ -106,7 +128,9 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
           filterState.selectedState !== 'All' ||
           filterState.searchQuery ||
           filterState.verifiedVendorOnly ||
-          filterState.inStockOnly) && (
+          filterState.inStockOnly ||
+          filterState.minPrice > 0 ||
+          filterState.maxPrice < 3000000) && (
           <div className="flex flex-wrap items-center gap-2 mb-6">
             <span className="text-xs font-bold text-[#666] mr-1">Active Filters:</span>
             {filterState.selectedCategory !== 'All' && (
@@ -155,6 +179,28 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
               </span>
             )}
 
+            {(filterState.minPrice > 0 || filterState.maxPrice < 3000000) && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#9A7A58] text-white text-xs font-semibold tabular-nums">
+                Budget: ₦{filterState.minPrice.toLocaleString('en-NG')} –{' '}
+                {filterState.maxPrice >= 10000000
+                  ? 'Above'
+                  : `₦${filterState.maxPrice.toLocaleString('en-NG')}`}
+                <button
+                  onClick={() =>
+                    setFilterState((prev) => ({
+                      ...prev,
+                      minPrice: 0,
+                      maxPrice: 3000000,
+                    }))
+                  }
+                  className="hover:text-amber-200 p-0.5 cursor-pointer"
+                  aria-label="Remove budget filter"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            )}
+
             <button
               onClick={() =>
                 setFilterState({
@@ -177,7 +223,9 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
 
         {/* Category Strip */}
         <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-6 sm:mb-8 no-scrollbar">
-          <button
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
             onClick={() =>
               setFilterState((prev) => ({ ...prev, selectedCategory: 'All' }))
             }
@@ -188,10 +236,12 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
             }`}
           >
             All Categories
-          </button>
+          </motion.button>
           {PRODUCT_CATEGORIES.map((cat) => (
-            <button
+            <motion.button
               key={cat}
+              whileTap={{ scale: 0.96 }}
+              transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
               onClick={() =>
                 setFilterState((prev) => ({ ...prev, selectedCategory: cat }))
               }
@@ -202,7 +252,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
               }`}
             >
               {cat}
-            </button>
+            </motion.button>
           ))}
         </div>
 
@@ -239,15 +289,23 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6">
-            {filteredProducts.map((prod) => {
+            {filteredProducts.map((prod, idx) => {
               const displayPrice = prod.discountPrice || prod.price;
               const hasDiscount = !!prod.discountPrice;
               const isWishlisted = isInWishlist(prod.id);
 
               return (
-                <div
+                <motion.div
                   key={prod.id}
-                  className="bg-white rounded-3xl border border-[#EAE8E4] hover:border-[#C4A484] transition-all duration-300 overflow-hidden flex flex-col justify-between group bento-card shadow-xs"
+                  initial={{ opacity: 0, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.05 }}
+                  transition={{
+                    duration: 0.38,
+                    delay: (idx % 4) * 0.04,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  className="bg-white rounded-3xl border border-[#EAE8E4] hover:border-[#C4A484] transition-colors duration-300 overflow-hidden flex flex-col justify-between group bento-card shadow-xs"
                 >
                   {/* Top Image Gallery */}
                   <div className="relative aspect-4/3 overflow-hidden bg-[#F0EEEB]">
@@ -272,7 +330,9 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                     )}
 
                     {/* Top-right Wishlist Button (44px touch target) */}
-                    <button
+                    <motion.button
+                      whileTap={{ scale: 0.85 }}
+                      transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
                       onClick={(e) => {
                         e.stopPropagation();
                         toggleWishlist(prod.id);
@@ -282,11 +342,11 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                       aria-label="Save to Wishlist"
                     >
                       <Heart
-                        className={`w-4 h-4 ${
-                          isWishlisted ? 'fill-red-600 text-red-600' : ''
+                        className={`w-4 h-4 transition-transform ${
+                          isWishlisted ? 'fill-red-600 text-red-600 scale-110' : ''
                         }`}
                       />
-                    </button>
+                    </motion.button>
                   </div>
 
                   {/* Body Content */}
@@ -358,24 +418,28 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <button
+                        <motion.button
+                          whileTap={{ scale: 0.96 }}
+                          transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
                           onClick={() => onOpenProductDetail(prod.id)}
                           className="px-3.5 min-h-[44px] rounded-xl bg-[#F0EEEB] hover:bg-[#EAE8E4] text-[#2D2926] font-bold text-xs transition-colors cursor-pointer"
                         >
                           Details
-                        </button>
-                        <button
+                        </motion.button>
+                        <motion.button
+                          whileTap={{ scale: 0.95 }}
+                          transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
                           onClick={() => addToCart(prod, prod.colours[0], 1)}
                           className="px-3.5 min-h-[44px] rounded-xl bg-[#2D2926] hover:bg-[#1A1A1A] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                           title="Add to Escrow Cart"
                         >
                           <ShoppingCart className="w-3.5 h-3.5 text-[#C4A484]" />
                           <span>Buy</span>
-                        </button>
+                        </motion.button>
                       </div>
                     </div>
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>

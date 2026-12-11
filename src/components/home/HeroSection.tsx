@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { useMarketplace } from '../../context/MarketplaceContext';
 import { HFBG_HERO_IMAGE } from '../../data/mockData';
 import { SafeImage } from '../common/SafeImage';
@@ -19,7 +20,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onBrowseShowroom,
   onBecomeVendor,
 }) => {
-  const { filterState, setFilterState, openEscrowSimulator } = useMarketplace();
+  const {
+    filterState,
+    setFilterState,
+    openEscrowSimulator,
+    products,
+    vendors,
+  } = useMarketplace();
+  const verifiedVendorsCount = vendors.filter((v) => v.cacVerified ?? v.isCacVerified).length;
 
   return (
     <section className="relative bg-gradient-to-b from-stone-900 via-stone-900 to-stone-950 text-white overflow-hidden py-10 sm:py-16 lg:py-24 border-b border-stone-800">
@@ -30,7 +38,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           {/* Left Text */}
-          <div className="lg:col-span-7 space-y-5 sm:space-y-6">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-7 space-y-5 sm:space-y-6"
+          >
             <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-amber-400">
               HFBG · Nigeria&apos;s Multi-Vendor Furniture Showroom
             </div>
@@ -80,15 +93,15 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <div className="grid grid-cols-3 gap-3 sm:gap-4 pt-4 max-w-xl border-t border-stone-800/80">
               <div>
                 <div className="text-lg sm:text-2xl font-black text-white tabular-nums">
-                  850+
+                  {verifiedVendorsCount} Verified
                 </div>
-                <div className="text-[11px] text-stone-400">CAC Verified Vendors</div>
+                <div className="text-[11px] text-stone-400">CAC Craft Workshops</div>
               </div>
               <div>
                 <div className="text-lg sm:text-2xl font-black text-emerald-400 tabular-nums">
-                  ₦450M+
+                  {products.length} Pieces
                 </div>
-                <div className="text-[11px] text-stone-400">Escrow Protected Sales</div>
+                <div className="text-[11px] text-stone-400">Escrow-Protected Listings</div>
               </div>
               <div>
                 <div className="text-lg sm:text-2xl font-black text-amber-400 tabular-nums">
@@ -116,10 +129,15 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <span>How Escrow Payment Works</span>
               </button>
             </div>
-          </div>
+          </motion.div>
 
           {/* Right Visual Image & Escrow Card */}
-          <div className="lg:col-span-5 relative">
+          <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-5 relative"
+          >
             <div className="relative rounded-3xl overflow-hidden border border-stone-800 shadow-2xl group">
               <SafeImage
                 src={HFBG_HERO_IMAGE}
@@ -151,20 +169,24 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     onClick={openEscrowSimulator}
                     className="w-full sm:w-auto px-3.5 min-h-[40px] rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs transition-colors cursor-pointer shrink-0"
                   >
-                    Simulate
+                    Escrow Guide
                   </button>
                 </div>
               </div>
             </div>
 
             {/* Decorative Floating CAC Badge (Desktop/Tablet) */}
-            <div className="absolute -top-4 -right-4 bg-stone-800/90 backdrop-blur-md border border-stone-700 px-3.5 py-2 rounded-xl shadow-lg hidden sm:flex items-center gap-2">
+            <motion.div
+              animate={{ y: [0, -4, 0] }}
+              transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute -top-4 -right-4 bg-stone-800/90 backdrop-blur-md border border-stone-700 px-3.5 py-2 rounded-xl shadow-lg hidden sm:flex items-center gap-2"
+            >
               <Award className="w-4 h-4 text-amber-400" />
               <div className="text-[11px] text-stone-200 font-semibold">
                 CAC Verified Nigeria Brands
               </div>
-            </div>
-          </div>
+            </motion.div>
+          </motion.div>
         </div>
       </div>
     </section>

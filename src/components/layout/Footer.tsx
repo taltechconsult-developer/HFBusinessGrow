@@ -20,7 +20,7 @@ export const Footer: React.FC = () => {
     addNotification,
     setActiveRole,
     setFilterState,
-    openEscrowSimulator,
+    openPolicyModal,
     openAuthModal,
   } = useMarketplace();
 
@@ -308,7 +308,7 @@ export const Footer: React.FC = () => {
           </div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <button
-              onClick={openEscrowSimulator}
+              onClick={() => openPolicyModal('escrow')}
               className="hover:text-stone-200 transition-colors py-1 cursor-pointer"
             >
               Escrow Terms
@@ -320,7 +320,7 @@ export const Footer: React.FC = () => {
               CAC Vendor Verification
             </button>
             <button
-              onClick={openEscrowSimulator}
+              onClick={() => openPolicyModal('refund')}
               className="hover:text-stone-200 transition-colors py-1 cursor-pointer"
             >
               Refund &amp; Dispute Policy

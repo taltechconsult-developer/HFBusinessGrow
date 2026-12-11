@@ -66,7 +66,7 @@ export const AdminDashboard: React.FC = () => {
                 Platform Commission Earned
               </p>
               <p className="text-xl font-black text-[#C4A484] tabular-nums">
-                {formatNaira(totalCommissionEarned || 345000)}
+                {formatNaira(totalCommissionEarned)}
               </p>
             </div>
             <button
@@ -129,7 +129,7 @@ export const AdminDashboard: React.FC = () => {
                   Total Gross Escrow Volume
                 </p>
                 <p className="text-2xl sm:text-3xl font-black text-[#2D2926] mt-2 tabular-nums">
-                  {formatNaira(totalEscrowVolume || 5400000)}
+                  {formatNaira(totalEscrowVolume)}
                 </p>
                 <p className="text-[11px] text-[#666] mt-1">
                   Across all Nigerian state orders
@@ -141,7 +141,7 @@ export const AdminDashboard: React.FC = () => {
                   Platform Net Commission
                 </p>
                 <p className="text-2xl sm:text-3xl font-black text-emerald-800 mt-2 tabular-nums">
-                  {formatNaira(totalCommissionEarned || 345000)}
+                  {formatNaira(totalCommissionEarned)}
                 </p>
                 <p className="text-[11px] text-[#666] mt-1">
                   5%–10% automatic deductions

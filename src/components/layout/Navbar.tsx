@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useMarketplace } from '../../context/MarketplaceContext';
 import {
   ProductCategory,
@@ -25,6 +26,8 @@ import {
   MapPin,
   Lock,
   LogOut,
+  CheckCheck,
+  PackageCheck,
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -42,13 +45,17 @@ export const Navbar: React.FC<NavbarProps> = ({
     setActiveRole,
     cart,
     wishlist,
+    orders,
     cartSubtotal,
     formatNaira,
     filterState,
     setFilterState,
     openAuthModal,
     openEscrowSimulator,
+    openOrdersModal,
     notifications,
+    markNotificationAsRead,
+    markAllNotificationsAsRead,
     portalSession,
     logoutPortal,
   } = useMarketplace();
@@ -58,6 +65,50 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isStateDropdownOpen, setIsStateDropdownOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [searchSuggestions, setSearchSuggestions] = useState<string[]>([]);
+  const notifContainerRef = useRef<HTMLDivElement | null>(null);
+  const categoryContainerRef = useRef<HTMLDivElement | null>(null);
+  const stateContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isNotifOpen && !isCategoryDropdownOpen && !isStateDropdownOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        isNotifOpen &&
+        notifContainerRef.current &&
+        !notifContainerRef.current.contains(target)
+      ) {
+        setIsNotifOpen(false);
+      }
+      if (
+        isCategoryDropdownOpen &&
+        categoryContainerRef.current &&
+        !categoryContainerRef.current.contains(target)
+      ) {
+        setIsCategoryDropdownOpen(false);
+      }
+      if (
+        isStateDropdownOpen &&
+        stateContainerRef.current &&
+        !stateContainerRef.current.contains(target)
+      ) {
+        setIsStateDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsNotifOpen(false);
+        setIsCategoryDropdownOpen(false);
+        setIsStateDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isNotifOpen, isCategoryDropdownOpen, isStateDropdownOpen]);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const query = e.target.value;
@@ -110,7 +161,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="sm:hidden shrink-0 px-2.5 py-1 rounded-md bg-emerald-600 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer"
             >
               <Sparkles className="w-3 h-3" />
-              <span>Escrow Sim</span>
+              <span>How Escrow Works</span>
             </button>
           </div>
 
@@ -197,10 +248,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={openEscrowSimulator}
               className="hidden sm:inline-flex shrink-0 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              title="Test HFBG Escrow & Commission Simulator"
+              title="See how HFBG Nigerian Escrow protection works"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Escrow Simulator</span>
+              <span>How Escrow Works</span>
             </button>
           </div>
         </div>
@@ -241,7 +292,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
 
               {/* Category Selector Dropdown (Desktop) */}
-              <div className="relative hidden lg:block">
+              <div className="relative hidden lg:block" ref={categoryContainerRef}>
                 <button
                   onClick={() => {
                     setIsStateDropdownOpen(false);
@@ -290,7 +341,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
 
               {/* State/Location Filter Dropdown (Desktop) */}
-              <div className="relative hidden xl:block">
+              <div className="relative hidden xl:block" ref={stateContainerRef}>
                 <button
                   onClick={() => {
                     setIsCategoryDropdownOpen(false);
@@ -381,64 +432,153 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Right Controls */}
             <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
               {/* Notification Bell */}
-              <div className="relative">
-                <button
-                  onClick={() => setIsNotifOpen(!isNotifOpen)}
+              <div className="relative" ref={notifContainerRef}>
+                <motion.button
+                  whileTap={{ scale: 0.92 }}
+                  transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={() => setIsNotifOpen((prev) => !prev)}
                   className="w-11 h-11 rounded-lg text-stone-600 hover:text-stone-900 hover:bg-stone-100 relative flex items-center justify-center transition-colors cursor-pointer"
                   title="Notifications"
-                  aria-label="Notifications"
+                  aria-label={`Notifications${unreadNotifCount > 0 ? ` (${unreadNotifCount} unread)` : ''}`}
+                  aria-expanded={isNotifOpen}
                 >
                   <Bell className="w-5 h-5" />
-                  {unreadNotifCount > 0 && (
-                    <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-amber-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
-                      {unreadNotifCount}
-                    </span>
-                  )}
-                </button>
+                  <AnimatePresence>
+                    {unreadNotifCount > 0 && (
+                      <motion.span
+                        key={unreadNotifCount}
+                        initial={{ scale: 0.7, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.6, opacity: 0 }}
+                        transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                        className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 bg-amber-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums"
+                      >
+                        {unreadNotifCount}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </motion.button>
 
-                {isNotifOpen && (
-                  <div className="fixed inset-x-3 top-28 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-white border border-stone-200 rounded-2xl shadow-2xl z-50 overflow-hidden">
-                    <div className="p-3.5 bg-stone-900 text-white flex items-center justify-between gap-2">
-                      <span className="font-bold text-xs">Platform Notifications</span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] text-stone-300 bg-stone-800 px-2 py-0.5 rounded">
-                          SMS &amp; WhatsApp
-                        </span>
-                        <button
-                          onClick={() => setIsNotifOpen(false)}
-                          className="p-1 text-stone-300 hover:text-white sm:hidden"
-                          aria-label="Close notifications"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
-                      {notifications.map((notif) => (
-                        <div
-                          key={notif.id}
-                          className="p-3.5 hover:bg-stone-50 transition-colors"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-xs text-stone-900">
-                              {notif.title}
-                            </span>
-                            <span className="text-[10px] text-stone-400 shrink-0">
-                              {notif.time}
-                            </span>
-                          </div>
-                          <p className="text-xs text-stone-600 mt-1">{notif.message}</p>
-                          <div className="mt-1.5">
-                            <span className="text-[10px] uppercase font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
-                              {notif.channel}
-                            </span>
-                          </div>
+                <AnimatePresence>
+                  {isNotifOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                      className="fixed inset-x-3 top-28 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-white border border-stone-200 rounded-2xl shadow-2xl z-50 overflow-hidden"
+                    >
+                      <div className="p-3.5 bg-stone-900 text-white flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-bold text-xs truncate">
+                            Platform Notifications
+                          </span>
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-stone-800 text-amber-300 tabular-nums shrink-0">
+                            {unreadNotifCount > 0 ? `${unreadNotifCount} unread` : 'All read'}
+                          </span>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {unreadNotifCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={markAllNotificationsAsRead}
+                              className="text-[10px] font-bold text-emerald-300 hover:text-emerald-200 bg-stone-800 hover:bg-stone-700 px-2.5 py-1 rounded-md flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <CheckCheck className="w-3 h-3" />
+                              <span>Mark all read</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setIsNotifOpen(false)}
+                            className="p-1 text-stone-300 hover:text-white sm:hidden cursor-pointer"
+                            aria-label="Close notifications"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
+                        {notifications.length === 0 ? (
+                          <div className="p-6 text-center text-xs text-stone-500">
+                            No notifications yet.
+                          </div>
+                        ) : (
+                          notifications.map((notif) => (
+                            <button
+                              key={notif.id}
+                              type="button"
+                              onClick={() => markNotificationAsRead(notif.id)}
+                              className={`w-full text-left p-3.5 transition-colors cursor-pointer block ${
+                                notif.read
+                                  ? 'bg-white hover:bg-stone-50'
+                                  : 'bg-amber-50/70 hover:bg-amber-50'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {!notif.read && (
+                                    <span
+                                      className="w-2 h-2 rounded-full bg-amber-600 shrink-0"
+                                      aria-label="Unread"
+                                    />
+                                  )}
+                                  <span
+                                    className={`text-xs truncate ${
+                                      notif.read
+                                        ? 'font-semibold text-stone-700'
+                                        : 'font-bold text-stone-900'
+                                    }`}
+                                  >
+                                    {notif.title}
+                                  </span>
+                                </div>
+                                <span className="text-[10px] text-stone-400 shrink-0 tabular-nums">
+                                  {notif.time}
+                                </span>
+                              </div>
+                              <p
+                                className={`text-xs mt-1 leading-relaxed ${
+                                  notif.read ? 'text-stone-500' : 'text-stone-700'
+                                }`}
+                              >
+                                {notif.message}
+                              </p>
+                              <div className="mt-2 flex items-center justify-between gap-2">
+                                <span className="text-[10px] uppercase font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                                  {notif.channel}
+                                </span>
+                                <span
+                                  className={`text-[10px] font-semibold ${
+                                    notif.read ? 'text-stone-400' : 'text-amber-700'
+                                  }`}
+                                >
+                                  {notif.read ? 'Read' : 'Tap to mark read'}
+                                </span>
+                              </div>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
+
+              {/* My Orders Button */}
+              <button
+                onClick={openOrdersModal}
+                className="w-11 h-11 rounded-lg text-stone-600 hover:text-stone-900 hover:bg-stone-100 relative transition-colors hidden sm:flex items-center justify-center cursor-pointer"
+                title="My Orders & Escrow Tracking"
+                aria-label="My Orders and Escrow Tracking"
+              >
+                <PackageCheck className="w-5 h-5" />
+                {orders.length > 0 && (
+                  <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 bg-emerald-700 text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
+                    {orders.length}
+                  </span>
+                )}
+              </button>
 
               {/* Wishlist Button */}
               <button
@@ -482,13 +622,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <User className="w-4 h-4 text-amber-700" />
                   <span className="hidden lg:inline">
-                    {activeRole === 'vendor' && portalSession?.role === 'vendor'
-                      ? portalSession.displayName
-                      : activeRole === 'admin' && portalSession?.role === 'admin'
+                    {portalSession
                       ? portalSession.displayName
                       : activeRole === 'delivery'
-                      ? 'NaijaExpress'
-                      : 'Chinedu Okeke'}
+                      ? 'Dispatch Desk'
+                      : 'Sign In / Sell'}
                   </span>
                 </button>
               </div>
@@ -535,27 +673,37 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </div>
 
-            {/* Quick Actions: Wishlist + Account + Escrow Simulator */}
-            <div className="grid grid-cols-2 gap-2">
+            {/* Quick Actions: Orders + Wishlist + Account */}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  openOrdersModal();
+                }}
+                className="min-h-[44px] px-2.5 rounded-xl bg-stone-100 text-stone-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <PackageCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>Orders ({orders.length})</span>
+              </button>
               <button
                 onClick={() => {
                   setIsMobileMenuOpen(false);
                   onOpenWishlist();
                 }}
-                className="min-h-[44px] px-3 rounded-xl bg-stone-100 text-stone-800 text-xs font-bold flex items-center justify-center gap-2"
+                className="min-h-[44px] px-2.5 rounded-xl bg-stone-100 text-stone-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Heart className="w-4 h-4 text-red-600" />
-                <span>Wishlist ({wishlist.length})</span>
+                <Heart className="w-4 h-4 text-red-600 shrink-0" />
+                <span>Saved ({wishlist.length})</span>
               </button>
               <button
                 onClick={() => {
                   setIsMobileMenuOpen(false);
                   openAuthModal(activeRole);
                 }}
-                className="min-h-[44px] px-3 rounded-xl bg-stone-100 text-stone-800 text-xs font-bold flex items-center justify-center gap-2"
+                className="min-h-[44px] px-2.5 rounded-xl bg-stone-100 text-stone-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <User className="w-4 h-4 text-amber-700" />
-                <span>Account / Sell</span>
+                <User className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>{portalSession ? 'Account' : 'Sign In'}</span>
               </button>
             </div>
 
@@ -696,7 +844,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="w-full min-h-[44px] rounded-xl bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Launch HFBG Escrow Simulator</span>
+              <span>How HFBG Escrow Works</span>
             </button>
           </div>
         )}

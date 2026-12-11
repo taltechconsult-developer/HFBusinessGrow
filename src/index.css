@@ -20,7 +20,10 @@
 
 /* Bento Grid Smooth Scroll & Card hover polish */
 .bento-card {
-  @apply transition-all duration-200 hover:shadow-md;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1), border-color 220ms ease;
+}
+.bento-card:hover {
+  box-shadow: 0 14px 30px -14px rgba(45, 41, 38, 0.16);
 }
 
 /* Hide scrollbar for clean horizontal strips */

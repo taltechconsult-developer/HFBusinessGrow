@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { MotionConfig, AnimatePresence, motion } from 'motion/react';
 import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
@@ -14,12 +15,31 @@ import { ProductDetailModal } from './components/marketplace/ProductDetailModal'
 import { CartCheckoutModal } from './components/checkout/CartCheckoutModal';
 import { EscrowSimulatorModal } from './components/modals/EscrowSimulatorModal';
 import { AuthModal } from './components/modals/AuthModal';
-import { VendorDashboard } from './components/vendor/VendorDashboard';
-import { AdminDashboard } from './components/admin/AdminDashboard';
-import { DeliveryDashboard } from './components/delivery/DeliveryDashboard';
+import { CustomerOrdersModal } from './components/modals/CustomerOrdersModal';
+import { PolicyModal } from './components/modals/PolicyModal';
+import { ToastContainer } from './components/common/ToastContainer';
 import { SafeImage } from './components/common/SafeImage';
 import { NigerianState, ProductCategory } from './types/marketplace';
 import { X } from 'lucide-react';
+
+const VendorDashboard = lazy(() =>
+  import('./components/vendor/VendorDashboard').then((m) => ({ default: m.VendorDashboard }))
+);
+const AdminDashboard = lazy(() =>
+  import('./components/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const DeliveryDashboard = lazy(() =>
+  import('./components/delivery/DeliveryDashboard').then((m) => ({ default: m.DeliveryDashboard }))
+);
+
+const PortalLoadingFallback: React.FC = () => (
+  <div className="min-h-[60vh] flex flex-col items-center justify-center px-4 text-center">
+    <div className="w-10 h-10 rounded-full border-2 border-[#C4A484] border-t-[#2D2926] animate-spin mb-3" />
+    <p className="text-xs font-bold uppercase tracking-wider text-[#666]">
+      Loading HFBG Portal...
+    </p>
+  </div>
+);
 
 const MainMarketplaceApp: React.FC = () => {
   const {
@@ -32,6 +52,11 @@ const MainMarketplaceApp: React.FC = () => {
     isAuthModalOpen,
     openAuthModal,
     closeAuthModal,
+    isOrdersModalOpen,
+    openOrdersModal,
+    closeOrdersModal,
+    policyModalType,
+    closePolicyModal,
     wishlist,
     products,
     toggleWishlist,
@@ -43,6 +68,15 @@ const MainMarketplaceApp: React.FC = () => {
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isWishlistOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsWishlistOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isWishlistOpen]);
 
   const wishlistedProducts = products.filter((p) => wishlist.includes(p.id));
 
@@ -99,40 +133,58 @@ const MainMarketplaceApp: React.FC = () => {
       />
 
       <main className="flex-grow">
-        {activeRole === 'customer' && (
-          <>
-            <HeroSection
-              onBrowseShowroom={scrollToGrid}
-              onBecomeVendor={() => openAuthModal('vendor')}
-            />
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeRole}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {activeRole === 'customer' && (
+              <>
+                <HeroSection
+                  onBrowseShowroom={scrollToGrid}
+                  onBecomeVendor={() => openAuthModal('vendor')}
+                />
 
-            <BentoShowcase
-              onSelectCategory={handleSelectCategory}
-              onSelectState={handleSelectState}
-              onOpenProductDetail={(pid) => setSelectedProductId(pid)}
-              onBecomeVendor={() => openAuthModal('vendor')}
-              onOpenEscrowSimulator={openEscrowSimulator}
-            />
+                <BentoShowcase
+                  onSelectCategory={handleSelectCategory}
+                  onSelectState={handleSelectState}
+                  onOpenProductDetail={(pid) => setSelectedProductId(pid)}
+                  onBecomeVendor={() => openAuthModal('vendor')}
+                  onOpenEscrowSimulator={openEscrowSimulator}
+                />
 
-            <ProductGrid
-              onOpenProductDetail={(pid) => setSelectedProductId(pid)}
-            />
-          </>
-        )}
+                <ProductGrid
+                  onOpenProductDetail={(pid) => setSelectedProductId(pid)}
+                />
+              </>
+            )}
 
-        {activeRole === 'vendor' &&
-          (portalSession?.role === 'vendor' ? (
-            <VendorDashboard />
-          ) : (
-            renderRestrictedGate('vendor')
-          ))}
-        {activeRole === 'admin' &&
-          (portalSession?.role === 'admin' ? (
-            <AdminDashboard />
-          ) : (
-            renderRestrictedGate('admin')
-          ))}
-        {activeRole === 'delivery' && <DeliveryDashboard />}
+            {activeRole === 'vendor' &&
+              (portalSession?.role === 'vendor' ? (
+                <Suspense fallback={<PortalLoadingFallback />}>
+                  <VendorDashboard />
+                </Suspense>
+              ) : (
+                renderRestrictedGate('vendor')
+              ))}
+            {activeRole === 'admin' &&
+              (portalSession?.role === 'admin' ? (
+                <Suspense fallback={<PortalLoadingFallback />}>
+                  <AdminDashboard />
+                </Suspense>
+              ) : (
+                renderRestrictedGate('admin')
+              ))}
+            {activeRole === 'delivery' && (
+              <Suspense fallback={<PortalLoadingFallback />}>
+                <DeliveryDashboard />
+              </Suspense>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </main>
 
       <Footer />
@@ -165,12 +217,47 @@ const MainMarketplaceApp: React.FC = () => {
         onClose={closeAuthModal}
       />
 
+      <CustomerOrdersModal
+        isOpen={isOrdersModalOpen}
+        onClose={closeOrdersModal}
+      />
+
+      <PolicyModal
+        policyType={policyModalType}
+        onClose={closePolicyModal}
+        onOpenEscrowGuide={openEscrowSimulator}
+      />
+
+      <ToastContainer
+        onOpenCart={() => setIsCartOpen(true)}
+        onOpenWishlist={() => setIsWishlistOpen(true)}
+        onOpenOrders={openOrdersModal}
+      />
+
       {/* Saved Wishlist Modal */}
-      {isWishlistOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto">
-          <div className="bg-[#FDFCFB] w-full max-w-2xl rounded-t-3xl sm:rounded-3xl border border-[#EAE8E4] shadow-2xl overflow-hidden sm:my-8 max-h-[92vh] sm:max-h-[85vh] flex flex-col">
+      <AnimatePresence>
+        {isWishlistOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setIsWishlistOpen(false)}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="wishlist-modal-title"
+              initial={{ opacity: 0, y: 20, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 16, scale: 0.98 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-[#FDFCFB] w-full max-w-2xl rounded-t-3xl sm:rounded-3xl border border-[#EAE8E4] shadow-2xl overflow-hidden sm:my-8 max-h-[92vh] sm:max-h-[85vh] flex flex-col"
+            >
             <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-white border-b border-[#EAE8E4] shrink-0">
-              <h3 className="font-serif font-bold text-lg text-[#2D2926] tabular-nums">
+              <h3 id="wishlist-modal-title" className="font-serif font-bold text-lg text-[#2D2926] tabular-nums">
                 Saved Wishlist ({wishlistedProducts.length})
               </h3>
               <button
@@ -248,17 +335,20 @@ const MainMarketplaceApp: React.FC = () => {
                 ))
               )}
             </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
 
 export default function App() {
   return (
-    <MarketplaceProvider>
-      <MainMarketplaceApp />
-    </MarketplaceProvider>
+    <MotionConfig reducedMotion="user">
+      <MarketplaceProvider>
+        <MainMarketplaceApp />
+      </MarketplaceProvider>
+    </MotionConfig>
   );
 }

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useMarketplace } from '../../context/MarketplaceContext';
 import {
   X,
@@ -28,7 +29,14 @@ export const EscrowSimulatorModal: React.FC<EscrowSimulatorModalProps> = ({
   );
   const [isSimulating, setIsSimulating] = useState(false);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   const currentOrder = orders.find((o) => o.id === selectedOrderId) || orders[0];
 
@@ -121,18 +129,39 @@ export const EscrowSimulatorModal: React.FC<EscrowSimulatorModalProps> = ({
     : 6;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto">
-      <div className="bg-[#FDFCFB] w-full max-w-4xl rounded-t-3xl sm:rounded-3xl border border-[#EAE8E4] shadow-2xl overflow-hidden sm:my-8 max-h-[94vh] sm:max-h-[90vh] flex flex-col">
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="escrow-sim-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="HFBG Nigerian Escrow and Settlement Guide"
+            key="escrow-sim-panel"
+            initial={{ opacity: 0, y: 20, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.98 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#FDFCFB] w-full max-w-4xl rounded-t-3xl sm:rounded-3xl border border-[#EAE8E4] shadow-2xl overflow-hidden sm:my-8 max-h-[94vh] sm:max-h-[90vh] flex flex-col"
+          >
         {/* Modal Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-white border-b border-[#EAE8E4] gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <ShieldCheck className="w-6 h-6 text-emerald-600 shrink-0" />
             <div className="min-w-0">
               <h3 className="font-serif font-bold text-base sm:text-lg text-[#2D2926] leading-snug">
-                HFBG Nigerian Escrow &amp; Automatic Commission Simulator
+                HFBG Nigerian Escrow &amp; Automated Settlement Guide
               </h3>
               <p className="text-[11px] sm:text-xs text-[#666] truncate">
-                Demonstrating CBN-aligned payment protection and real-time vendor payouts
+                CBN-aligned payment protection and transparent commission settlement
               </p>
             </div>
           </div>
@@ -151,7 +180,7 @@ export const EscrowSimulatorModal: React.FC<EscrowSimulatorModalProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#F0EEEB] p-4 rounded-2xl border border-[#EAE8E4]">
             <div className="min-w-0 flex-1">
               <label className="block text-xs font-bold text-[#2D2926] uppercase tracking-wider mb-1.5">
-                Select Test Marketplace Order
+                Inspect Active Escrow Order
               </label>
               <select
                 value={currentOrder?.id}
@@ -362,7 +391,7 @@ export const EscrowSimulatorModal: React.FC<EscrowSimulatorModalProps> = ({
                           isSimulating ? 'animate-spin' : ''
                         }`}
                       />
-                      <span>Simulate Next Nigerian Escrow Stage →</span>
+                      <span>Advance Escrow Milestone →</span>
                     </button>
                   )}
                 </div>
@@ -370,7 +399,9 @@ export const EscrowSimulatorModal: React.FC<EscrowSimulatorModalProps> = ({
             </div>
           )}
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };
